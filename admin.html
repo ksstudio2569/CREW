@@ -56,33 +56,38 @@ form,.card{background:#121216;border:1px solid #27272a;border-radius:14px;paddin
 </main>
 
 <script type="module">
-const host = "www.gstatic." + "com";
-const fbBase = "https://" + host + "/firebasejs/13.5.1/firebase-";
-const { initializeApp } = await import(fbBase + "app.js");
-const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } = await import(fbBase + "auth.js");
-const {
-  getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy
-} = await import(fbBase + "firestore.js");
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBDNOxOj0WZof4j6oXj5-VkG7IE2VxnzMg",
-  authDomain: "wave-town-pao" + ".firebaseapp.com",
-  databaseURL: "https://wave-town-pao-default-rtdb.asia-southeast1." + "firebasedatabase.app",
-  projectId: "wave-town-pao",
-  storageBucket: "wave-town-pao" + ".firebasestorage.app",
-  messagingSenderId: "863640463132",
-  appId: "1:863640463132:web:f0d181ad0171ea96c13cd9",
-  measurementId: "G-XRR1E04NSW"
+const $ = (id) => document.getElementById(id);
+const showErr = (msg) => {
+  $("loginErr").textContent = msg;
+  $("loginErr").classList.remove("hide");
 };
 
+let fbPromise = null;
+function loadFb() {
+  if (!fbPromise) {
+    fbPromise = (async () => {
+      const cdn = "https://www" + ".gstatic" + ".com/firebasejs/13.5.1/firebase-";
+      const { initializeApp } = await import(cdn + "app.js");
+      const authMod = await import(cdn + "auth.js");
+      const fsMod = await import(cdn + "firestore.js");
+      const app = initializeApp({
+        apiKey: "AIzaSyBDNOxOj0WZof4j6oXj5-VkG7IE2VxnzMg",
+        authDomain: "wave-town-pao" + ".firebaseapp.com",
+        databaseURL: "https://wave-town-pao-default-rtdb.asia-southeast1." + "firebasedatabase.app",
+        projectId: "wave-town-pao",
+        storageBucket: "wave-town-pao" + ".firebasestorage.app",
+        messagingSenderId: "863640463132",
+        appId: "1:863640463132:web:f0d181ad0171ea96c13cd9",
+        measurementId: "G-XRR1E04NSW"
+      });
+      return { auth: authMod.getAuth(app), db: fsMod.getFirestore(app), authMod, fsMod };
+    })();
+  }
+  return fbPromise;
+}
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
 const ST = { STANDBY: "รอทีมงาน", PARTIAL: "มาแล้วบางส่วน", "ON SET": "ครบทีมแล้ว", WRAPPED: "ปิดงานแล้ว" };
 const P = ["212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212","112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131","311222","321122","321221","312212","322112","322211","212123","212321","232121","111323","131123","131321","112313","132113","132311","211313","231113","231311","112133","112331","132131","113123","113321","133121","313121","211331","231131","213113","213311","213131","311123","311321","331121","312113","312311","332111","314111","221411","431111","111224","111422","121124","121421","141122","141221","112214","112412","122114","122411","142112","142211","241211","221114","413111","241112","134111","111242","121142","121241","114212","124112","124211","411212","421112","421211","212141","214121","412121","111143","111341","131141","114113","114311","411113","411311","113141","114131","311141","411131","211412","211214","211232","2331112"];
-const $ = (id) => document.getElementById(id);
 const parseCrew = (s) => [...new Set(s.split(/[,\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))];
 const gen = () => "KS-" + Math.random().toString(36).slice(2, 6).toUpperCase();
 
@@ -141,97 +146,104 @@ function savePng(j, cv) {
   a.click();
 }
 
-let unsub = null;
-
-onAuthStateChanged(auth, (user) => {
-  $("fLogin").classList.toggle("hide", !!user);
-  $("panel").classList.toggle("hide", !user);
-  $("bOut").classList.toggle("hide", !user);
-  if (unsub) { unsub(); unsub = null; }
-  if (!user) { $("list").innerHTML = ""; return; }
-
-  unsub = onSnapshot(query(collection(db, "jobs"), orderBy("createdAt", "desc")), (snap) => {
-    const box = $("list");
-    box.innerHTML = "";
-    snap.docs.forEach((d) => {
-      const j = d.data();
-      const checked = j.checked || {};
-      const done = Object.keys(checked).length;
-      const el = document.createElement("div");
-      el.className = "card";
-      el.innerHTML = `
-        <div class="top"><span></span><span></span></div>
-        <div class="body">
-          <div class="client" style="font-weight:700"></div>
-          <div class="row tags" style="justify-content:flex-start"></div>
-          <div class="bar"><canvas></canvas><div class="code"></div></div>
-          <div class="row">
-            <button type="button" class="w"></button>
-            <button type="button" class="y p">บันทึกรูป</button>
-            <button type="button" class="d">ลบ</button>
-          </div>
-        </div>`;
-      el.querySelector(".top").children[0].textContent = j.call;
-      el.querySelector(".top").children[1].textContent = `${ST[j.st] || j.st} (${done}/${j.crew.length})`;
-      el.querySelector(".client").textContent = `ลูกค้า: ${j.client}`;
-      el.querySelector(".code").textContent = j.code;
-      const tags = el.querySelector(".tags");
-      j.crew.forEach((id) => {
-        const sp = document.createElement("span");
-        sp.className = "tag" + (checked[id] ? " done" : "");
-        sp.style.flex = "0 0 auto";
-        sp.textContent = checked[id] ? `${id} ✓ ${checked[id]}` : `${id} · รอสแกน`;
-        tags.appendChild(sp);
-      });
-      const cv = el.querySelector("canvas");
-      bar128(cv, j.code);
-      const w = el.querySelector(".w");
-      w.textContent = j.st === "WRAPPED" ? "เปิดงานใหม่" : "ปิดงาน";
-      w.onclick = () => {
-        const next =
-          j.st === "WRAPPED"
-            ? done === 0 ? "STANDBY" : done >= j.crew.length ? "ON SET" : "PARTIAL"
-            : "WRAPPED";
-        updateDoc(doc(db, "jobs", j.code), { st: next });
-      };
-      el.querySelector(".p").onclick = () => savePng(j, cv);
-      el.querySelector(".d").onclick = () => {
-        if (confirm(`ลบบัตร ${j.call}?`)) deleteDoc(doc(db, "jobs", j.code));
-      };
-      box.appendChild(el);
-    });
-  });
-});
-
-$("fLogin").onsubmit = async (e) => {
+$("fLogin").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("loginErr").classList.add("hide");
   try {
-    await signInWithEmailAndPassword(auth, $("inEmail").value.trim(), $("inPass").value);
+    const { auth, authMod } = await loadFb();
+    await authMod.signInWithEmailAndPassword(auth, $("inEmail").value.trim(), $("inPass").value);
     $("inPass").value = "";
   } catch (err) {
-    $("loginErr").textContent = `${err.code || err.name}: ${err.message}`;
-    $("loginErr").classList.remove("hide");
+    showErr(`${err.code || err.name}: ${err.message}`);
   }
-};
+});
 
-$("bOut").onclick = () => signOut(auth);
+let unsub = null;
+try {
+  const { auth, db, authMod, fsMod } = await loadFb();
+  authMod.onAuthStateChanged(auth, (user) => {
+    $("fLogin").classList.toggle("hide", !!user);
+    $("panel").classList.toggle("hide", !user);
+    $("bOut").classList.toggle("hide", !user);
+    if (unsub) { unsub(); unsub = null; }
+    if (!user) { $("list").innerHTML = ""; return; }
 
-$("fJob").onsubmit = async (e) => {
-  e.preventDefault();
-  const crew = parseCrew($("inCrew").value);
-  if (!crew.length) return;
-  const code = gen();
-  await setDoc(doc(db, "jobs", code), {
-    call: $("inCall").value.trim().toUpperCase(),
-    client: $("inClient").value.trim(),
-    crew,
-    checked: {},
-    code,
-    st: "STANDBY",
-    createdAt: Date.now()
+    unsub = fsMod.onSnapshot(
+      fsMod.query(fsMod.collection(db, "jobs"), fsMod.orderBy("createdAt", "desc")),
+      (snap) => {
+        const box = $("list");
+        box.innerHTML = "";
+        snap.docs.forEach((d) => {
+          const j = d.data();
+          const checked = j.checked || {};
+          const done = Object.keys(checked).length;
+          const el = document.createElement("div");
+          el.className = "card";
+          el.innerHTML = `
+            <div class="top"><span></span><span></span></div>
+            <div class="body">
+              <div class="client" style="font-weight:700"></div>
+              <div class="row tags" style="justify-content:flex-start"></div>
+              <div class="bar"><canvas></canvas><div class="code"></div></div>
+              <div class="row">
+                <button type="button" class="w"></button>
+                <button type="button" class="y p">บันทึกรูป</button>
+                <button type="button" class="d">ลบ</button>
+              </div>
+            </div>`;
+          el.querySelector(".top").children[0].textContent = j.call;
+          el.querySelector(".top").children[1].textContent = `${ST[j.st] || j.st} (${done}/${j.crew.length})`;
+          el.querySelector(".client").textContent = `ลูกค้า: ${j.client}`;
+          el.querySelector(".code").textContent = j.code;
+          const tags = el.querySelector(".tags");
+          j.crew.forEach((id) => {
+            const sp = document.createElement("span");
+            sp.className = "tag" + (checked[id] ? " done" : "");
+            sp.style.flex = "0 0 auto";
+            sp.textContent = checked[id] ? `${id} ✓ ${checked[id]}` : `${id} · รอสแกน`;
+            tags.appendChild(sp);
+          });
+          const cv = el.querySelector("canvas");
+          bar128(cv, j.code);
+          const w = el.querySelector(".w");
+          w.textContent = j.st === "WRAPPED" ? "เปิดงานใหม่" : "ปิดงาน";
+          w.onclick = () => {
+            const next =
+              j.st === "WRAPPED"
+                ? done === 0 ? "STANDBY" : done >= j.crew.length ? "ON SET" : "PARTIAL"
+                : "WRAPPED";
+            fsMod.updateDoc(fsMod.doc(db, "jobs", j.code), { st: next });
+          };
+          el.querySelector(".p").onclick = () => savePng(j, cv);
+          el.querySelector(".d").onclick = () => {
+            if (confirm(`ลบบัตร ${j.call}?`)) fsMod.deleteDoc(fsMod.doc(db, "jobs", j.code));
+          };
+          box.appendChild(el);
+        });
+      }
+    );
   });
-};
+
+  $("bOut").onclick = () => authMod.signOut(auth);
+
+  $("fJob").onsubmit = async (e) => {
+    e.preventDefault();
+    const crew = parseCrew($("inCrew").value);
+    if (!crew.length) return;
+    const code = gen();
+    await fsMod.setDoc(fsMod.doc(db, "jobs", code), {
+      call: $("inCall").value.trim().toUpperCase(),
+      client: $("inClient").value.trim(),
+      crew,
+      checked: {},
+      code,
+      st: "STANDBY",
+      createdAt: Date.now()
+    });
+  };
+} catch (err) {
+  showErr(`${err.code || err.name}: ${err.message}`);
+}
 </script>
 </body>
 </html>
