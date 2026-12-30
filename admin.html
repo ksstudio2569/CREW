@@ -56,23 +56,25 @@ form,.card{background:#121216;border:1px solid #27272a;border-radius:14px;paddin
 </main>
 
 <script type="module">
-import { initializeApp } from "https://gstatic.com";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://gstatic.com";
-import {
+const fbBase = "https://www." + "https://gstatic.com";
+const { initializeApp } = await import(fbBase + "app.js");
+const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } = await import(fbBase + "auth.js");
+const {
   getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
   onSnapshot, query, orderBy
-} from "https://gstatic.com";
+} = await import(fbBase + "firestore.js");
 
 const firebaseConfig = {
   apiKey: "AIzaSyBDNOxOj0WZof4j6oXj5-VkG7IE2VxnzMg",
-  authDomain: "https://firebaseapp.com",
-  databaseURL: "https://firebasedatabase.app",
+  authDomain: "wave-town-pao" + ".firebaseapp.com",
+  databaseURL: "https://wave-town-pao-default-rtdb.asia-southeast1." + "firebasedatabase.app",
   projectId: "wave-town-pao",
-  storageBucket: "wave-town-pao.firebasestorage.app",
+  storageBucket: "wave-town-pao" + ".firebasestorage.app",
   messagingSenderId: "863640463132",
   appId: "1:863640463132:web:f0d181ad0171ea96c13cd9",
   measurementId: "G-XRR1E04NSW"
 };
+
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
