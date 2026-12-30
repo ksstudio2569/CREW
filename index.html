@@ -8,6 +8,10 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5;padding:16px;max-width:480px;margin:auto;display:grid;gap:12px;font-size:15px}
 h1{font-size:17px;color:#facc2e}
+.lbl{font-size:13px;color:#a1a1aa}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 14px;border-radius:999px;border:1px solid #27272a;background:#121216;color:#f4f4f5;font-family:monospace;font-weight:700;min-height:44px;cursor:pointer}
+.chip.on{background:#facc2e;color:#09090b;border-color:#facc2e}
 button,input{font:inherit;border-radius:10px;border:1px solid #27272a;background:#121216;color:#f4f4f5;padding:11px 12px}
 input:focus{outline:none;border-color:#facc2e}
 button{cursor:pointer;font-weight:700;min-height:44px}
@@ -24,7 +28,8 @@ video{width:100%;height:240px;object-fit:cover;display:block}
 </head>
 <body>
 <h1>KS STUDIO // CREW CHECK-IN</h1>
-<input id="scanCrew" value="CR-01" placeholder="รหัสประจำตัวของคุณ เช่น CR-01">
+<div class="lbl">แตะเลือกรหัสประจำตัวของคุณ</div>
+<div id="crewChips" class="chips"></div>
 <div class="vbox">
   <video id="vid" playsinline muted autoplay></video>
   <div class="guide"></div>
@@ -42,12 +47,43 @@ video{width:100%;height:240px;object-fit:cover;display:block}
 
 <script type="module">
 const $ = (id) => document.getElementById(id);
+const SAVED_KEY = "ks_selected_crew";
+let selectedCrew = localStorage.getItem(SAVED_KEY) || "";
+let crewList = Array.of();
 
 function note(ok, text) {
   const m = $("msg");
   m.hidden = false;
   m.className = "msg " + (ok ? "ok" : "err");
   m.textContent = text;
+}
+
+function renderChips() {
+  const box = $("crewChips");
+  box.innerHTML = "";
+  if (!crewList.length) {
+    const empty = document.createElement("span");
+    empty.className = "lbl";
+    empty.textContent = "ยังไม่มีรายชื่อทีมงานในระบบ";
+    box.appendChild(empty);
+    return;
+  }
+  if (!crewList.includes(selectedCrew)) {
+    selectedCrew = crewList[0];
+    localStorage.setItem(SAVED_KEY, selectedCrew);
+  }
+  crewList.forEach((id) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip" + (id === selectedCrew ? " on" : "");
+    btn.textContent = id;
+    btn.onclick = () => {
+      selectedCrew = id;
+      localStorage.setItem(SAVED_KEY, id);
+      renderChips();
+    };
+    box.appendChild(btn);
+  });
 }
 
 const P = ["212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212","112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131","311222","321122","321221","312212","322112","322211","212123","212321","232121","111323","131123","131321","112313","132113","132311","211313","231113","231311","112133","112331","132131","113123","113321","133121","313121","211331","231131","213113","213311","213131","311123","311321","331121","312113","312311","332111","314111","221411","431111","111224","111422","121124","121421","141122","141221","112214","112412","122114","122411","142112","142211","241211","221114","413111","241112","134111","111242","121142","121241","114212","124112","124211","411212","421112","421211","212141","214121","412121","111143","111341","131141","114113","114311","411113","411311","113141","114131","311141","411131","211412","211214","211232","2331112"];
@@ -136,14 +172,15 @@ let fbPromise = null;
 function getDb() {
   if (!fbPromise) {
     fbPromise = (async () => {
-      const { initializeApp } = await import("https://gstatic.com");
-      const fs = await import("https://gstatic.com");
+      const cdn = "https://www" + ".gstatic" + ".com/firebasejs/13.5.1/firebase-";
+      const { initializeApp } = await import(cdn + "app.js");
+      const fs = await import(cdn + "firestore.js");
       const app = initializeApp({
         apiKey: "AIzaSyBDNOxOj0WZof4j6oXj5-VkG7IE2VxnzMg",
-        authDomain: "https://firebaseapp.com",
-        databaseURL: "https://firebasedatabase.app",
+        authDomain: "wave-town-pao" + ".firebaseapp.com",
+        databaseURL: "https://wave-town-pao-default-rtdb.asia-southeast1." + "firebasedatabase.app",
         projectId: "wave-town-pao",
-        storageBucket: "wave-town-pao.firebasestorage.app",
+        storageBucket: "wave-town-pao" + ".firebasestorage.app",
         messagingSenderId: "863640463132",
         appId: "1:863640463132:web:f0d181ad0171ea96c13cd9",
         measurementId: "G-XRR1E04NSW"
@@ -154,10 +191,28 @@ function getDb() {
   return fbPromise;
 }
 
+renderChips();
+(async () => {
+  try {
+    const { db, fs } = await getDb();
+    fs.onSnapshot(fs.collection(db, "jobs"), (snap) => {
+      const set = new Set();
+      snap.docs.forEach((d) => {
+        const list = d.data().crew;
+        if (Array.isArray(list)) list.forEach((id) => set.add(String(id).toUpperCase()));
+      });
+      crewList = Array.from(set).sort();
+      renderChips();
+    });
+  } catch (err) {
+    note(false, `โหลดรายชื่อทีมงานไม่สำเร็จ (${err.code || err.name}: ${err.message})`);
+  }
+})();
+
 async function checkin(raw) {
   const code = raw.trim().toUpperCase();
-  const crew = $("scanCrew").value.trim().toUpperCase();
-  if (!code || !crew) return note(false, "กรอกรหัสประจำตัวและรหัสบัตรให้ครบ");
+  const crew = selectedCrew;
+  if (!code || !crew) return note(false, "แตะเลือกรหัสประจำตัวและสแกนรหัสบัตรให้ครบ");
   try {
     const { db, fs } = await getDb();
     const ref = fs.doc(db, "jobs", code);
@@ -203,8 +258,8 @@ $("bCam").onclick = async () => {
     const v = $("vid");
     v.srcObject = stream;
     await v.play();
-    $("bCam").textContent = "ปิดกล้อง";
-    note(true, "กำลังเปิดกล้อง เล็งแถบบาร์โค้ดให้พาดเส้นสีเหลือง");
+        $("bCam").textContent = "ปิดกล้อง";
+    note(true, `กำลังสแกนในชื่อ ${selectedCrew || "-"} เล็งบาร์โค้ดให้พาดเส้นสีเหลือง`);
     timer = setInterval(() => {
       if (!v.videoWidth) return;
       work.width = Math.min(960, v.videoWidth);
