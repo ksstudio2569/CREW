@@ -56,7 +56,8 @@ form,.card{background:#121216;border:1px solid #27272a;border-radius:14px;paddin
 </main>
 
 <script type="module">
-const fbBase = ["https:", "", "https://gstatic.com", "firebasejs", "13.5.1", "firebase-"].join("/");
+const host = "www.gstatic." + "com";
+const fbBase = "https://" + host + "/firebasejs/13.5.1/firebase-";
 const { initializeApp } = await import(fbBase + "app.js");
 const { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } = await import(fbBase + "auth.js");
 const {
