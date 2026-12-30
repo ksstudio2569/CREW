@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KS Crew Check-in</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5;padding:16px;max-width:480px;margin:auto;display:grid;gap:12px;font-size:15px}
+h1{font-size:17px;color:#facc2e}
+button,input{font:inherit;border-radius:10px;border:1px solid #27272a;background:#121216;color:#f4f4f5;padding:11px 12px}
+input:focus{outline:none;border-color:#facc2e}
+button{cursor:pointer;font-weight:700;min-height:44px}
+.y{background:#facc2e;color:#09090b;border-color:#facc2e}
+.vbox{position:relative;background:#000;border-radius:14px;border:1px solid #27272a;overflow:hidden;min-height:220px}
+video{width:100%;height:240px;object-fit:cover;display:block}
+.guide{position:absolute;left:8%;right:8%;top:50%;height:2px;background:#facc2e;pointer-events:none}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+.msg{padding:12px;border-radius:10px;border:1px solid #27272a;font-size:14px;font-weight:700}
+.ok{border-color:#00e676;color:#00e676}
+.err{border-color:#ef4444;color:#fca5a5}
+</style>
+</head>
+<body>
+<h1>KS STUDIO // CREW CHECK-IN</h1>
+<input id="scanCrew" value="CR-01" placeholder="รหัสประจำตัวของคุณ เช่น CR-01">
+<div class="vbox">
+  <video id="vid" playsinline muted></video>
+  <div class="guide"></div>
+</div>
+<button type="button" id="bCam" class="y">เปิดกล้องสแกน</button>
+<label style="text-align:center;padding:11px;border:1px solid #27272a;border-radius:10px;background:#121216;font-weight:700;cursor:pointer">
+  เลือกรูปบัตร / ถ่ายภาพนิ่ง
+  <input id="inFile" type="file" accept="image/*" hidden>
+</label>
+<form id="fCheck" class="row">
+  <input id="inCode" placeholder="พิมพ์รหัส KS-XXXX">
+  <button type="submit">เช็กอิน</button>
+</form>
+<div id="msg" class="msg" hidden></div>
+
+<script type="module">
+const sdk = (m) => `https://gstatic.com{m}.js`;
+const { initializeApp } = await import(sdk("app"));
+const { getFirestore, doc, getDoc, updateDoc } = await import(sdk("firestore"));
+
+const pid = "wave-town-pao";
+const cfg = {
+  apiKey: "AIzaSyBDNOxOj0WZof4j6oXj5-VkG7IE2VxnzMg",
+  authDomain: `${pid}.firebaseapp.com`,
+  projectId: pid,
+  storageBucket: `${pid}.firebasestorage.app`,
+  messagingSenderId: "863640463132",
+  appId: "1:863640463132:web:f0d181ad0171ea96c13cd9"
+};
+
+const db = getFirestore(initializeApp(cfg));
+const P = ["212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212","112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131","311222","321122","321221","312212","322112","322211","212123","212321","232121","111323","131123","131321","112313","132113","132311","211313","231113","231311","112133","112331","132131","113123","113321","133121","313121","211331","231131","213113","213311","213131","311123","311321","331121","312113","312311","332111","314111","221411","431111","111224","111422","121124","121421","141122","141221","112214","112412","122114","122411","142112","142211","241211","221114","413111","241112","134111","111242","121142","121241","114212","124112","124211","411212","421112","421211","212141","214121","412121","111143","111341","131141","114113","114311","411113","411311","113141","114131","311141","411131","211412","211214","211232","2331112"];
+const PATS = P.slice(0, 106).map((s) => [...s].map(Number));
+const $ = (id) => document.getElementById(id);
+
+function matchSym(r, idx) {
+  let tot = 0;
+  for (let k = 0; k < 6; k++) tot += r[idx + k];
+  const mod = tot / 11;
+  if (mod < 0.6 || mod > 30) return -1;
+  let best = -1, bestErr = 99;
+  for (let c = 0; c < 106; c++) {
+    const p = PATS[c];
+    let err = 0, ok = 1;
+    for (let k = 0; k < 6; k++) {
+      const diff = Math.abs(r[idx + k] / mod - p[k]);
+      if (diff > 0.68) { ok = 0; break; }
+      err += diff;
+    }
+    if (ok && err < bestErr) { bestErr = err; best = c; }
+  }
+  return best;
+}
+
+function decodeLine(gray, w, y) {
+  const off = y * w, win = Math.max(24, Math.floor(w / 10)), bin = new Uint8Array(w);
+  const pref = new Int32Array(w + 1);
+  for (let x = 0; x < w; x++) pref[x + 1] = pref[x] + gray[off + x];
+  for (let x = 0; x < w; x++) {
+    const a = Math.max(0, x - win), b = Math.min(w, x + win);
+    bin[x] = gray[off + x] < (pref[b] - pref[a]) / (b - a) - 6 ? 1 : 0;
+  }
+  const runs = [], cols = [];
+  let cur = bin[0], len = 1;
+  for (let x = 1; x < w; x++) {
+    if (bin[x] === cur) len++;
+    else { runs.push(len); cols.push(cur); cur = bin[x]; len = 1; }
+  }
+  runs.push(len);
+  cols.push(cur);
+  for (let i = 0; i <= runs.length - 18; i++) {
+    if (!cols[i] || matchSym(runs, i) !== 104) continue;
+    const vals =;
+    let idx = i + 6;
+    while (idx + 6 <= runs.length) {
+      const sym = matchSym(runs, idx);
+      if (sym < 0) break;
+      vals.push(sym);
+      idx += 6;
+      if (vals.length >= 4) {
+        const chk = vals[vals.length - 1];
+        let sum = vals[0];
+        for (let k = 1; k < vals.length - 1; k++) sum += vals[k] * k;
+        if (sum % 103 === chk) {
+          return vals.slice(1, -1).filter((c) => c < 96).map((c) => String.fromCharCode(c + 32)).join("");
+        }
+      }
+    }
+  }
+  return "";
+}
+
+function scanCanvas(cv) {
+  const w = cv.width, h = cv.height, d = cv.getContext("2d").getImageData(0, 0, w, h).data;
+  const g = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < g.length; i++, p += 4) g[i] = (d[p] * 30 + d[p + 1] * 59 + d[p + 2] * 11) / 100;
+  for (const r of [0.5, 0.44, 0.56, 0.38, 0.62, 0.3, 0.7]) {
+    const hit = decodeLine(g, w, Math.floor(h * r));
+    if (hit) return hit;
+  }
+  return "";
+}
+
+function note(ok, text) {
+  const m = $("msg");
+  m.hidden = false;
+  m.className = "msg " + (ok ? "ok" : "err");
+  m.textContent = text;
+}
+
+async function checkin(raw) {
+  const code = raw.trim().toUpperCase();
+  const crew = $("scanCrew").value.trim().toUpperCase();
+  if (!code || !crew) return note(false, "กรอกรหัสประจำตัวและรหัสบัตรให้ครบ");
+  const ref = doc(db, "jobs", code);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return note(false, "ไม่พบรหัสบัตร " + code);
+  const j = snap.data();
+  if (!j.crew.includes(crew)) return note(false, `รหัส ${crew} ไม่อยู่ในทีม (${j.crew.join(", ")})`);
+  if (j.checked?.[crew]) return note(false, `${crew} เช็กอินไปแล้วเมื่อ ${j.checked[crew]}`);
+  const t = new Date().toLocaleTimeString("th-TH");
+  const nextCount = Object.keys(j.checked || {}).length + 1;
+  const nextSt = j.st === "WRAPPED" ? "WRAPPED" : nextCount >= j.crew.length ? "ON SET" : "PARTIAL";
+  await updateDoc(ref, { [`checked.${crew}`]: t, st: nextSt });
+  stopCam();
+  note(true, `เช็กอินสำเร็จ ${crew} · ${j.call} (${nextCount}/${j.crew.length} · ${t})`);
+}
+
+let stream = null, timer = null;
+const work = document.createElement("canvas");
+function stopCam() {
+  clearInterval(timer);
+  timer = null;
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  $("vid").srcObject = null;
+  $("bCam").textContent = "เปิดกล้องสแกน";
+}
+
+$("bCam").onclick = async () => {
+  if (stream) return stopCam();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const v = $("vid");
+    v.srcObject = stream;
+    await v.play();
+    $("bCam").textContent = "ปิดกล้อง";
+    timer = setInterval(() => {
+      if (!v.videoWidth) return;
+      work.width = Math.min(960, v.videoWidth);
+      work.height = Math.round(v.videoHeight * (work.width / v.videoWidth));
+      work.getContext("2d").drawImage(v, 0, 0, work.width, work.height);
+      const hit = scanCanvas(work);
+      if (hit) checkin(hit);
+    }, 180);
+  } catch {
+    note(false, "เปิดกล้องไม่ได้ ใช้ปุ่มเลือกรูปบัตรหรือกรอกรหัสแทน");
+  }
+};
+
+$("inFile").onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    work.width = Math.min(1200, img.width);
+    work.height = Math.round(img.height * (work.width / img.width));
+    work.getContext("2d").drawImage(img, 0, 0, work.width, work.height);
+    const hit = scanCanvas(work);
+    if (hit) checkin(hit);
+    else note(false, "อ่านบาร์โค้ดจากรูปไม่เจอ ลองครอปแถบขาว-ดำแนวนอนให้ชัดขึ้น");
+  };
+  img.src = URL.createObjectURL(f);
+  e.target.value = "";
+};
+
+$("fCheck").onsubmit = (e) => {
+  e.preventDefault();
+  checkin($("inCode").value);
+  $("inCode").value = "";
+};
+</script>
+</body>
+</html>
